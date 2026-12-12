@@ -8,9 +8,12 @@ export const ADMIN_HTML = String.raw`<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin · Toses Store</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
+<a class="skip" href="#app">Saltar al contenido</a>
 <header id="site-header"></header>
 <main id="app" class="container admin-grid"></main>
 <script src="/assets/api.js" defer></script>
