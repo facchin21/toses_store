@@ -100,4 +100,4 @@ En local, `DATABASE_URL` apunta a `app_user@localhost:55432` y `DATABASE_URL_MIG
 | `npm audit` | 0 altas o críticas. Quedan 4 moderadas, todas una misma cadena: `drizzle-kit` → `@esbuild-kit` → `esbuild` ≤ 0.24 (GHSA-67mh-4wv8-2f99, afecta al *dev server* de esbuild). `drizzle-kit` entra como peer opcional de `better-auth`, pero la app nunca lo importa ni levanta ese servidor, así que no es alcanzable en runtime. El "fix" que propone npm baja `drizzle-kit` a 0.18 (rompe migraciones). |
 | `statement_timeout` | No se pasa como parámetro de conexión (el pooler de Neon lo rechaza); se usa `query_timeout` del cliente. |
 
-Catálogo de higiene (barbijos, jarabes, productos bucales): `npm run db:seed:catalog` (ver DEPLOY.md).
+Catálogo de higiene con productos reales y fotos (barbijos, jarabes, productos bucales): `npm run db:seed:catalog` (ver DEPLOY.md).
