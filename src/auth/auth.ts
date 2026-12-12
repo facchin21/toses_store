@@ -51,7 +51,14 @@ const changePasswordBody = z
   })
   .strict();
 
-const reqIp = (headers?: Headers) => headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
+// IP del cliente para el lockout/logs, consistente con express-rate-limit (req.ip).
+// Con `trust proxy: 1`, Express atribuye la IP al elemento MÁS A LA DERECHA del XFF
+// (el que habló con el proxy de confianza). Tomar el izquierdo sería falsificable
+// detrás de >1 salto; en Vercel ambos coinciden, pero así queda robusto.
+const reqIp = (headers?: Headers) => {
+  const parts = headers?.get("x-forwarded-for")?.split(",").map((p) => p.trim()).filter(Boolean);
+  return parts?.at(-1);
+};
 const normEmail = (email: string) => email.trim().toLowerCase();
 const emailKey = (email: string) => `login-fail:email:${normEmail(email)}`;
 const emailIpKey = (email: string, ip: string | undefined) => `login-fail:ip-email:${ip ?? "unknown"}:${normEmail(email)}`;
