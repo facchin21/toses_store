@@ -103,34 +103,109 @@ const qs = (name) => new URLSearchParams(location.search).get(name);
 const isUuid = (s) => typeof s === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s);
 const STATUS = { pending_payment: "Pendiente de pago", paid: "Pagado", shipped: "Enviado", cancelled: "Cancelado", expired: "Vencido" };
 
+// Etiquetas visibles. Los values que viajan a la API no cambian.
+const CAT_LABEL = { ropa: "Ropa", calzado: "Calzado", accesorios: "Accesorios", hogar: "Hogar", tecnologia: "Tecnología" };
+
+function catTag(category) {
+  const known = Object.prototype.hasOwnProperty.call(CAT_LABEL, category);
+  return el("span", { class: "tag" + (known ? " tag-" + category : "") },
+    known ? el("img", { src: "/assets/icon-" + category + ".svg", alt: "" }) : null,
+    CAT_LABEL[category] || category,
+  );
+}
+
+function reveal(root) {
+  const scope = root || document;
+  const nodes = scope.querySelectorAll ? scope.querySelectorAll(".aparece:not(.visible)") : [];
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || typeof IntersectionObserver !== "function") {
+    nodes.forEach((n) => n.classList.add("visible"));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("visible");
+      io.unobserve(entry.target);
+    }
+  }, { threshold: 0.08, rootMargin: "0px 0px 12% 0px" });
+  nodes.forEach((n) => io.observe(n));
+}
+
 function flash(container, message, kind = "error") {
   const box = el("div", { class: "flash " + kind, role: "status", text: message });
   container.prepend(box);
   setTimeout(() => box.remove(), 6000);
 }
 
+function navLink(href, text, attrs) {
+  const path = location.pathname === "/index.html" ? "/" : location.pathname;
+  const current = path === href;
+  return el("a", { href, text, ...(current ? { "aria-current": "page" } : {}), ...(attrs || {}) });
+}
+
+function closeMenu(toggle) {
+  document.body.classList.remove("menu-abierto");
+  if (toggle) toggle.setAttribute("aria-expanded", "false");
+}
+
 async function renderHeader() {
   const header = document.getElementById("site-header");
   if (!header) return;
   const user = await Store.currentUser();
+  const toggle = el("button", { class: "menu-boton", type: "button", "aria-label": "Menú", "aria-expanded": "false" },
+    el("span", { class: "barras", "aria-hidden": "true" }, el("i"), el("i"), el("i")));
+  const links = el("div", { class: "nav-links" },
+    navLink("/", "Catálogo"),
+    user ? [
+      navLink("/cart.html", "Carrito"),
+      navLink("/orders.html", "Pedidos"),
+      navLink("/profile.html", user.name),
+      user.role === "admin" ? navLink("/admin", "Admin") : null,
+      el("button", { class: "link", type: "button", text: "Salir", onclick: logout }),
+    ] : [
+      navLink("/login.html", "Ingresar"),
+      navLink("/register.html", "Crear cuenta", { class: "btn small" }),
+    ],
+  );
+  toggle.addEventListener("click", () => {
+    const open = document.body.classList.toggle("menu-abierto");
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  links.addEventListener("click", (e) => { if (e.target.closest("a")) closeMenu(toggle); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(toggle); });
   const nav = el("nav", { class: "nav" },
-    el("a", { href: "/", class: "brand", text: "Toses Store" }),
-    el("div", { class: "nav-links" },
-      el("a", { href: "/", text: "Catálogo" }),
-      user ? [
-        el("a", { href: "/cart.html", text: "Carrito" }),
-        el("a", { href: "/orders.html", text: "Mis pedidos" }),
-        el("a", { href: "/profile.html", text: user.name }),
-        user.role === "admin" ? el("a", { href: "/admin", text: "Admin" }) : null,
-        el("button", { class: "link", type: "button", text: "Salir", onclick: logout }),
-      ] : [
-        el("a", { href: "/login.html", text: "Ingresar" }),
-        el("a", { href: "/register.html", class: "btn small", text: "Crear cuenta" }),
-      ],
-    ),
+    el("a", { href: "/", class: "brand", "aria-label": "Toses, inicio", text: "toses" }),
+    links,
+    toggle,
   );
   header.replaceChildren(nav);
+  renderFooter(user);
   return user;
+}
+
+function renderFooter(user) {
+  if (document.getElementById("site-footer")) return;
+  const footer = el("footer", { class: "pie", id: "site-footer" },
+    el("div", { class: "pie-tarjetas" },
+      el("a", { class: "pie-tarjeta", href: "/" },
+        el("span", { class: "etiqueta", text: "Catálogo" }),
+        el("span", { class: "pie-flecha", "aria-hidden": "true" }),
+        el("strong", { text: "El mostrador, abierto." }),
+        el("span", { text: "Barbijos, jarabes y cuidado bucal, con el precio a la vista." })),
+      el("a", { class: "pie-tarjeta", href: user ? "/profile.html" : "/login.html" },
+        el("span", { class: "etiqueta", text: "Cuenta" }),
+        el("span", { class: "pie-flecha", "aria-hidden": "true" }),
+        el("strong", { text: "Pedidos en un lugar." }),
+        el("span", { text: "Dirección, carrito y reseñas quedan en tu cuenta." })),
+    ),
+    el("p", { class: "pie-marca", text: "toses" }),
+    el("div", { class: "pie-fila" },
+      el("p", { text: "Cuidado cotidiano para la tos y la boca." }),
+      el("p", { text: "Venta libre · farmacia habilitada" }),
+    ),
+  );
+  document.body.append(footer);
 }
 
 async function logout() {

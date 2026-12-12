@@ -33,23 +33,31 @@
     });
 
     app.replaceChildren(
-      el("h1", { text: "Tu carrito" }),
-      cart.lines.length === 0 ? el("p", { class: "muted" }, "Tu carrito está vacío. ", el("a", { href: "/", text: "Ver productos" })) :
-        el("table", { class: "table" },
-          el("thead", {}, el("tr", {}, ...["Producto", "Precio", "Cantidad", "Subtotal", ""].map((h) => el("th", { text: h })))),
-          el("tbody", {}, rows)),
-      el("div", { class: "summary" },
-        cart.coupon
-          ? el("p", {}, "Cupón ", el("strong", { text: cart.coupon.code }), " ", el("button", { class: "link", type: "button", text: "quitar", onclick: () => act(() => Store.del("/me/cart/coupon")) }))
-          : couponForm,
-        el("dl", {},
-          el("dt", { text: "Subtotal" }), el("dd", { text: money(cart.subtotalCents) }),
-          el("dt", { text: "Descuento" }), el("dd", { text: "− " + money(cart.discountCents) }),
-          el("dt", { class: "total", text: "Total" }), el("dd", { class: "total", text: money(cart.totalCents) })),
-        checkout,
-        el("p", { class: "muted small", text: "Necesitás una dirección de envío cargada en tu perfil." }),
+      el("div", { class: "page" },
+        el("p", { class: "etiqueta", text: "Compra" }),
+        el("h1", { text: "Tu carrito" }),
+        cart.lines.length === 0
+          ? el("div", { class: "empty" },
+            el("h2", { text: "Todavía no hay nada." }),
+            el("p", { class: "muted", text: "Cuando agregues un producto, el total aparece acá." }),
+            el("a", { class: "btn", href: "/", text: "Ver el catálogo" }))
+          : el("table", { class: "table" },
+            el("thead", {}, el("tr", {}, ...["Producto", "Precio", "Cantidad", "Subtotal", ""].map((h) => el("th", { text: h })))),
+            el("tbody", {}, rows)),
+        el("div", { class: "summary" },
+          cart.coupon
+            ? el("p", {}, "Cupón ", el("strong", { text: cart.coupon.code }), " ", el("button", { class: "link", type: "button", text: "quitar", onclick: () => act(() => Store.del("/me/cart/coupon")) }))
+            : couponForm,
+          el("dl", {},
+            el("dt", { text: "Subtotal" }), el("dd", { text: money(cart.subtotalCents) }),
+            el("dt", { text: "Descuento" }), el("dd", { text: "− " + money(cart.discountCents) }),
+            el("dt", { class: "total", text: "Total" }), el("dd", { class: "total", text: money(cart.totalCents) })),
+          checkout,
+          el("p", { class: "muted small", text: "Necesitás una dirección de envío cargada en tu perfil." }),
+        ),
       ),
     );
+    reveal(document);
   }
 
   async function act(fn) {

@@ -5,13 +5,21 @@
   const email = el("input", { type: "email", name: "email", required: true, autocomplete: "username", maxlength: 254 });
   const password = el("input", { type: "password", name: "password", required: true, autocomplete: "current-password", maxlength: 128 });
   const form = el("form", { class: "card-form stack" },
+    el("p", { class: "etiqueta", text: "Cuenta" }),
     el("h1", { text: "Ingresar" }),
     el("label", {}, "Email", email),
     el("label", {}, "Contraseña", password),
     el("button", { class: "btn", type: "submit", text: "Ingresar" }),
     el("p", { class: "muted" }, "¿No tenés cuenta? ", el("a", { href: "/register.html", text: "Creá una" })),
   );
-  app.replaceChildren(form);
+  app.replaceChildren(el("div", { class: "auth" },
+    el("div", { class: "auth-copy aparece" },
+      el("p", { class: "frase" }, "Tu cuidado, ", el("em", { text: "en un solo lugar." })),
+      el("p", { class: "muted", text: "El carrito, la dirección y las reseñas quedan en tu cuenta." }),
+    ),
+    form,
+  ));
+  reveal(document);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
