@@ -9,7 +9,7 @@
     el("input", { name: "search", type: "search", placeholder: "Buscar productos…", value: search, maxlength: 80 }),
     el("select", { name: "category" },
       el("option", { value: "", text: "Todas las categorías" }),
-      ...["ropa", "calzado", "accesorios", "hogar", "tecnologia"].map((c) =>
+      ...["ropa", "calzado", "accesorios", "hogar", "tecnologia", "barbijos", "jarabes", "productos bucales"].map((c) =>
         el("option", { value: c, text: c[0].toUpperCase() + c.slice(1), selected: params.get("category") === c })),
     ),
     el("input", { name: "minPrice", type: "number", min: 0, step: 1, placeholder: "Precio mín. ($)", value: params.get("minPrice") ? Number(params.get("minPrice")) / 100 : null, "data-cents": "1" }),

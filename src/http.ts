@@ -12,7 +12,7 @@ import { reviewsRouter } from "./reviews/routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { limiters } from "./middleware/rate-limit.js";
 import { sameOrigin } from "./middleware/csrf.js";
-import { extraHeaders, noStore, securityHeaders } from "./middleware/security-headers.js";
+import { noStore, securityHeaders } from "./middleware/security-headers.js";
 import { log } from "./lib/log.js";
 
 export function createApp(opts: { beforeNotFound?: RequestHandler } = {}): Express {
@@ -23,7 +23,7 @@ export function createApp(opts: { beforeNotFound?: RequestHandler } = {}): Expre
   // Detrás del proxy de Vercel (1 salto): req.ip = IP real del cliente.
   if (process.env.VERCEL || process.env.NODE_ENV === "test") app.set("trust proxy", 1);
 
-  app.use(extraHeaders, securityHeaders);
+  app.use(securityHeaders);
   app.use(limiters.global);
 
   // Better Auth ANTES de express.json(). Solo los endpoints en la allowlist.
@@ -47,6 +47,9 @@ export function createApp(opts: { beforeNotFound?: RequestHandler } = {}): Expre
   app.use(webhookRouter);
 
   app.use(express.json({ limit: "100kb", strict: true, type: "application/json" }));
+
+  // En Vercel la CDN sirve /index.html pero no resuelve "/" (lo recibe esta función).
+  app.get("/", (_req, res) => res.redirect(302, "/index.html"));
 
   app.use(productsRouter);
   app.use(reviewsRouter);

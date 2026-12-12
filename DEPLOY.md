@@ -196,3 +196,63 @@ Y en <https://securityheaders.com> con tu URL debería dar **A** o mejor.
 | `APP_DB_ROLE` / `APP_DB_PASSWORD` | ✓ | ✗ |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ | ✗ |
 | `SEED_COUPON_CODE` (opcional) | ✓ | ✗ |
+
+---
+
+## Catálogo: Barbijos, Jarabes para la tos y Productos bucales
+
+`npm run db:seed:catalog` carga **22 productos reales** (marca y presentación reales, con foto) en tres categorías nuevas: `barbijos`, `jarabes` y `productos bucales`.
+
+**Precios de referencia (consultados el 12/12/2026, en ARS, tal como se mostraban en cada tienda online).** La URL exacta de cada producto está en `scripts/seed-catalog.ts` (campo `source`). Cambian seguido: revisalos antes de vender.
+
+| Barbijos | Precio | Fuente |
+|---|---|---|
+| Barbijo 3M 9502+ N95 (unidad) | $2.710,01 | Abastecedora del Sur (precio de lista, IVA incluido; stock sin confirmar en la fuente) |
+| Barbijos Farmacity tricapa celeste x 50 un | $10.890 | Farmacity |
+| Barbijos Farmacity N95 blanco x 5 un | $1.925 | Farmacity (precio de oferta (lista $2.750)) |
+| Atom Protect barbijo Conicet niños 6 a 9 años x 5 un | $2.713 | Farmacity |
+| Barbijo STOPER antibacterial reutilizable x 2 un | $2.359,52 | Farmaonline |
+
+| Jarabes (venta libre) | Precio | Fuente |
+|---|---|---|
+| Pulmosan Pediátrico jarabe para la tos infantil x 120 ml | $17.499 | Farmacity |
+| Pulmosan Forte jarabe para la tos x 120 ml | $17.999 | Farmacity |
+| Pulmosan Ultra jarabe para la tos espesa x 120 ml | $18.499 | Farmacity |
+| Tavinex jarabe expectorante x 100 ml | $14.138 | Farmacity |
+| Bisolvon adultos jarabe x 125 ml | $18.396 | Farmacity |
+| Expectosan antitusivo jarabe x 120 ml | $22.400 | Farmacity |
+| Tukol jarabe expectorante miel y tomillo x 150 ml | $18.900 | Farmacity (sin stock en Farmacity al 12/12/2026) |
+
+| Productos bucales | Precio | Fuente |
+|---|---|---|
+| Listerine Freshburst enjuague bucal x 500 ml | $8.033 | Farmacity |
+| Listerine Total Care Extra Menta enjuague bucal x 500 ml | $9.739 | Farmacity |
+| Colgate Plax Menta Fresca enjuague bucal x 500 ml | $8.075 | Farmacity |
+| Caramelos Halls miel con menta x 25,65 g | $1.315 | Farmacity |
+| Collubiazol N spray bucal x 45 ml | $23.112 | Farmacity |
+| Pasta dental Sensodyne Protección Completa x 140 g | $12.133 | Farmacity |
+| Pasta dental Colgate Triple Acción x 180 g | $7.990 | Farmacity |
+| Cepillo dental Oral-B Complete 40 | $5.100 | Farmacity |
+| Cepillo dental Sensodyne Complete Care Soft | $5.320 | Farmacity (precio de oferta (lista $7.094)) |
+| Hilo dental Farmacity encerado menta x 50 m | $2.540 | Farmacity |
+
+> ⚠️ **Placeholders:** el **stock** es un valor de ejemplo. Los precios son de referencia, no precios del cliente.
+>
+> ⚠️ **Fotos:** son las fotos de producto de las tiendas de origen (reducidas a 800 px, WebP, en `scripts/catalog-images/`). Confirmar con el cliente el derecho de uso o reemplazarlas por fotos propias desde el admin.
+>
+> ⚠️ **Medicamentos:** los jarabes (y el spray Collubiazol) figuran como *venta libre* en la farmacia de origen; en Argentina su venta requiere una farmacia habilitada. Validarlo con el cliente antes de publicarlos. No se incluyó ningún medicamento de venta bajo receta.
+
+**Cómo correrlo** (desde la carpeta del proyecto, con `npm ci` hecho):
+
+1. En `.env`, poné en `DATABASE_URL_MIGRATIONS` el connection string **directo** (sin `-pooler`) del rol dueño de la branch de Neon donde querés cargarlo (por ejemplo la branch `dev`). Si no está definida, el script usa `DATABASE_URL`.
+2. Ejecutá:
+
+   ```bash
+   npm run db:seed:catalog
+   # si antes cargaste la primera versión (productos genéricos sin marca), además desactivalos:
+   npm run db:seed:catalog -- --retire-placeholders
+   ```
+
+3. El script imprime cuántos productos creó, cuántos ya existían y cuántas imágenes cargó.
+
+Es **idempotente**: cada producto se identifica por su nombre; si ya existe no se modifica (no pisa precios, stock ni cambios del admin), salvo que no tenga imagen: en ese caso se le asigna la del catálogo. Las imágenes se guardan en la tabla `product_images` como WebP (igual que las que sube el admin). No borra los productos del seed original. `--retire-placeholders` solo pone `active = false` a los 19 productos genéricos de la primera versión (no los borra, por si tienen pedidos). Las categorías nuevas ya están habilitadas en el filtro del catálogo y en el admin.

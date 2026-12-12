@@ -22,7 +22,7 @@ export const ADMIN_JS = String.raw`"use strict";
 (async () => {
   await renderHeader();
   const app = document.getElementById("app");
-  const CATS = ["ropa", "calzado", "accesorios", "hogar", "tecnologia"];
+  const CATS = ["ropa", "calzado", "accesorios", "hogar", "tecnologia", "barbijos", "jarabes", "productos bucales"];
   const toCents = (v) => Math.round(Number(v) * 100);
 
   // ---- Alta de producto
