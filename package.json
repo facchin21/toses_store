@@ -14,6 +14,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:roles": "tsx scripts/create-app-role.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:seed:catalog": "tsx scripts/seed-catalog.ts",
     "test": "vitest run"
   },
   "dependencies": {
