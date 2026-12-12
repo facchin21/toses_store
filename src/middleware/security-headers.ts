@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
-import type { NextFunction, Request, Response } from "express";
-import helmet from "helmet";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
+import helmetImport from "helmet";
+
+// El typecheck de Vercel resuelve el default de helmet como el módulo, no como
+// la función. En runtime el default de ESM es la función.
+const helmet = helmetImport as unknown as (options?: {
+  contentSecurityPolicy?: { useDefaults?: boolean; directives?: Record<string, Iterable<string>> };
+  strictTransportSecurity?: { maxAge?: number; includeSubDomains?: boolean };
+  referrerPolicy?: { policy?: string };
+  crossOriginOpenerPolicy?: { policy?: string };
+  crossOriginResourcePolicy?: { policy?: string };
+  frameguard?: { action?: "deny" | "sameorigin" };
+  xPoweredBy?: boolean;
+}) => RequestHandler;
 
 // La misma política se replica para los archivos estáticos en vercel.json.
 export const CSP_DIRECTIVES = {
