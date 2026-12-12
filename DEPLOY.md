@@ -81,11 +81,11 @@ La tienda ya integra **Checkout Pro con redirección** y la **Orders API** (`POS
 
 ### 2.0 Crear la aplicación con el MCP (recomendado)
 
-El servidor está declarado en [`.cursor/mcp.json`](.cursor/mcp.json) (`https://mcp.mercadopago.com/mcp`). `create_application` solo funciona con OAuth de tu cuenta: sin esa sesión el servidor responde 401.
+`create_application` solo funciona con OAuth de tu cuenta. Este chat es un Cloud Agent y **no** lee el MCP del IDE ni [`.cursor/mcp.json`](.cursor/mcp.json) (ese archivo sirve para el IDE y el CLI).
 
-1. En Cursor: **Settings → Tools & MCPs** → **mercadopago-mcp-server** → **Connect**.
-2. En Mercado Pago, país **Argentina**, y autorizá el acceso.
-3. Pedile al agente que cree la aplicación **Toses Store** (`online_payments` + `checkout_pro`), que copie el **Access Token de prueba** a tu `.env` local (nunca al repo) y que configure el webhook del tópico **Order** cuando ya exista la URL pública.
+1. En [cursor.com/agents](https://cursor.com/agents), menú **MCP**, agregá un servidor HTTP con la URL `https://mcp.mercadopago.com/mcp`.
+2. Conectalo y, en Mercado Pago, país **Argentina**, autorizá el acceso.
+3. Dejalo activado para este agente y volvé a escribirle. Recién ahí puede crear la aplicación **Toses Store** (`online_payments` + `checkout_pro`), guardar el Access Token de prueba solo en tu `.env` y configurar el webhook del tópico **Order**.
 
 El alta manual de abajo queda como alternativa si no podés conectar el MCP.
 
