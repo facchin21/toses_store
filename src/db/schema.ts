@@ -224,6 +224,12 @@ export const orders = pgTable(
     check("orders_currency_chk", sql`${t.currency} = 'ARS'`),
     index("orders_user_idx").on(t.userId, t.createdAt),
     index("orders_status_idx").on(t.status, t.createdAt),
+    // Un solo pago pendiente por usuario: impide crear múltiples órdenes
+    // pendientes que reservan stock sin pagar (DoS por checkouts concurrentes
+    // o repetidos). Garantía a nivel DB, atómica frente a inserts concurrentes.
+    uniqueIndex("orders_one_pending_per_user_uq")
+      .on(t.userId)
+      .where(sql`${t.status} = 'pending_payment'`),
   ],
 );
 

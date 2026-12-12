@@ -77,5 +77,8 @@ export const limiters = {
   review: make("review", 60 * MIN, 5, "user"),
   webhook: make("webhook", MIN, 60),
   checkout: make("checkout", 15 * MIN, 10, "user"),
+  // Por IP además de por usuario: frena el ciclado de cuentas descartables para
+  // renovar el presupuesto de checkout (bypass del rate-limit del informe).
+  checkoutIp: make("checkout-ip", 15 * MIN, 20),
   admin: make("admin", 15 * MIN, 300, "user"),
 };

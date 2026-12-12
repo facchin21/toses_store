@@ -2,6 +2,7 @@ import { Router } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
+import type { DB, Tx } from "../db/client.js";
 import { cartItems, carts, coupons, products } from "../db/schema.js";
 import { HttpError, notFound } from "../lib/errors.js";
 import { log } from "../lib/log.js";
@@ -19,12 +20,26 @@ const addBody = z.object({ productId: z.uuid(), quantity }).strict();
 const qtyBody = z.object({ quantity }).strict();
 const couponBody = z.object({ code: z.string().trim().min(1).max(32).regex(/^[A-Za-z0-9_-]+$/) }).strict();
 
-async function activeProduct(id: string) {
-  const [p] = await db
+async function activeProduct(q: DB | Tx, id: string) {
+  const [p] = await q
     .select({ id: products.id, stock: products.stock })
     .from(products)
     .where(and(eq(products.id, id), eq(products.active, true)));
   return p;
+}
+
+/**
+ * Serializa toda mutación del carrito con el checkout del mismo usuario: ambos
+ * toman el lock de la fila `carts` (FOR UPDATE), de modo que no se puede
+ * modificar el carrito en medio de un checkout (evita snapshots inconsistentes
+ * de cantidad/precio). El lock se libera al terminar la transacción.
+ */
+async function withCartLock<T>(userId: string, fn: (tx: Tx, cartId: string) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    const cart = await getOrCreateCart(tx, userId);
+    await tx.execute(sql`select 1 from carts where id = ${cart.id} for update`);
+    return fn(tx, cart.id);
+  });
 }
 
 route(cartRouter, "get", "/me/cart", "auth", async (req, res) => {
@@ -33,69 +48,78 @@ route(cartRouter, "get", "/me/cart", "auth", async (req, res) => {
 
 route(cartRouter, "post", "/me/cart/items", "auth", async (req, res) => {
   const body = validate(addBody, req.body);
-  const p = await activeProduct(body.productId);
-  if (!p) throw notFound();
-  const cart = await getOrCreateCart(db, req.user!.id);
-  const [existing] = await db
-    .select({ q: cartItems.quantity })
-    .from(cartItems)
-    .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.productId, p.id)));
-  const newQty = (existing?.q ?? 0) + body.quantity;
-  if (newQty > 99 || newQty > p.stock) throw new HttpError(400, "Cantidad no disponible");
-  await db
-    .insert(cartItems)
-    .values({ cartId: cart.id, productId: p.id, quantity: newQty })
-    .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.productId], set: { quantity: newQty } });
-  res.status(201).json(publicCart(await computeCart(db, req.user!.id)));
+  const out = await withCartLock(req.user!.id, async (tx, cartId) => {
+    const p = await activeProduct(tx, body.productId);
+    if (!p) throw notFound();
+    const [existing] = await tx
+      .select({ q: cartItems.quantity })
+      .from(cartItems)
+      .where(and(eq(cartItems.cartId, cartId), eq(cartItems.productId, p.id)));
+    const newQty = (existing?.q ?? 0) + body.quantity;
+    if (newQty > 99 || newQty > p.stock) throw new HttpError(400, "Cantidad no disponible");
+    await tx
+      .insert(cartItems)
+      .values({ cartId, productId: p.id, quantity: newQty })
+      .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.productId], set: { quantity: newQty } });
+    return publicCart(await computeCart(tx, req.user!.id));
+  });
+  res.status(201).json(out);
 });
 
 route(cartRouter, "patch", "/me/cart/items/:productId", "auth", async (req, res) => {
   const { productId } = validate(productIdParam, req.params);
   const body = validate(qtyBody, req.body);
-  const p = await activeProduct(productId);
-  if (!p) throw notFound();
-  if (body.quantity > p.stock) throw new HttpError(400, "Cantidad no disponible");
-  const cart = await getOrCreateCart(db, req.user!.id);
-  const [row] = await db
-    .update(cartItems)
-    .set({ quantity: body.quantity })
-    .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.productId, productId)))
-    .returning({ q: cartItems.quantity });
-  if (!row) throw notFound();
-  res.json(publicCart(await computeCart(db, req.user!.id)));
+  const out = await withCartLock(req.user!.id, async (tx, cartId) => {
+    const p = await activeProduct(tx, productId);
+    if (!p) throw notFound();
+    if (body.quantity > p.stock) throw new HttpError(400, "Cantidad no disponible");
+    const [row] = await tx
+      .update(cartItems)
+      .set({ quantity: body.quantity })
+      .where(and(eq(cartItems.cartId, cartId), eq(cartItems.productId, productId)))
+      .returning({ q: cartItems.quantity });
+    if (!row) throw notFound();
+    return publicCart(await computeCart(tx, req.user!.id));
+  });
+  res.json(out);
 });
 
 route(cartRouter, "delete", "/me/cart/items/:productId", "auth", async (req, res) => {
   const { productId } = validate(productIdParam, req.params);
-  const cart = await getOrCreateCart(db, req.user!.id);
-  const [row] = await db
-    .delete(cartItems)
-    .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.productId, productId)))
-    .returning({ p: cartItems.productId });
-  if (!row) throw notFound();
-  res.json(publicCart(await computeCart(db, req.user!.id)));
+  const out = await withCartLock(req.user!.id, async (tx, cartId) => {
+    const [row] = await tx
+      .delete(cartItems)
+      .where(and(eq(cartItems.cartId, cartId), eq(cartItems.productId, productId)))
+      .returning({ p: cartItems.productId });
+    if (!row) throw notFound();
+    return publicCart(await computeCart(tx, req.user!.id));
+  });
+  res.json(out);
 });
 
 route(cartRouter, "post", "/me/cart/coupon", "auth", limiters.coupon, async (req, res) => {
   const { code } = validate(couponBody, req.body);
   const normalized = normalizeCode(code);
-  const current = await computeCart(db, req.user!.id);
-  const [coupon] = await db.select().from(coupons).where(eq(coupons.code, normalized));
-  const discount = await evaluateCoupon(db, coupon, current.subtotalCents, req.user!.id);
-  if (discount === null || !coupon) {
-    log("warn", "coupon.invalid", { userId: req.user!.id, ip: req.ip });
-    // Mensaje genérico: no revela si no existe, expiró o se agotó.
-    throw new HttpError(400, "Cupón inválido");
-  }
-  await db
-    .update(carts)
-    .set({ couponId: coupon.id, updatedAt: sql`now()` })
-    .where(eq(carts.id, current.cartId));
-  log("info", "coupon.applied", { userId: req.user!.id });
-  res.json(publicCart(await computeCart(db, req.user!.id)));
+  const out = await withCartLock(req.user!.id, async (tx, cartId) => {
+    const current = await computeCart(tx, req.user!.id);
+    const [coupon] = await tx.select().from(coupons).where(eq(coupons.code, normalized));
+    const discount = await evaluateCoupon(tx, coupon, current.subtotalCents, req.user!.id);
+    if (discount === null || !coupon) {
+      log("warn", "coupon.invalid", { userId: req.user!.id, ip: req.ip });
+      // Mensaje genérico: no revela si no existe, expiró o se agotó.
+      throw new HttpError(400, "Cupón inválido");
+    }
+    await tx.update(carts).set({ couponId: coupon.id, updatedAt: sql`now()` }).where(eq(carts.id, cartId));
+    log("info", "coupon.applied", { userId: req.user!.id });
+    return publicCart(await computeCart(tx, req.user!.id));
+  });
+  res.json(out);
 });
 
 route(cartRouter, "delete", "/me/cart/coupon", "auth", async (req, res) => {
-  await db.update(carts).set({ couponId: null, updatedAt: sql`now()` }).where(eq(carts.userId, req.user!.id));
-  res.json(publicCart(await computeCart(db, req.user!.id)));
+  const out = await withCartLock(req.user!.id, async (tx, cartId) => {
+    await tx.update(carts).set({ couponId: null, updatedAt: sql`now()` }).where(eq(carts.id, cartId));
+    return publicCart(await computeCart(tx, req.user!.id));
+  });
+  res.json(out);
 });

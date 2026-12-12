@@ -10,6 +10,11 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   MP_ACCESS_TOKEN: z.string().min(10),
   MP_WEBHOOK_SECRET: z.string().min(16),
+  // Email transaccional (Resend). Opcional: sin key, los envíos se omiten (dev/test).
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default("Toses Store <onboarding@resend.dev>"),
+  // Exigir email verificado para comprar. On por defecto; "false" lo desactiva.
+  REQUIRE_EMAIL_VERIFICATION: z.enum(["true", "false"]).default("true"),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -31,4 +36,5 @@ export const config = {
   isProd,
   isTest: env.NODE_ENV === "test",
   origin: new URL(env.APP_BASE_URL).origin,
+  requireEmailVerification: env.REQUIRE_EMAIL_VERIFICATION !== "false",
 } as const;

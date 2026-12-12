@@ -36,6 +36,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     email: data.user.email,
     name: data.user.name,
     role: role === "admin" ? "admin" : "customer",
+    emailVerified: Boolean((data.user as { emailVerified?: unknown }).emailVerified),
   };
   req.sessionId = data.session.id;
   req.sessionCreatedAt = new Date(data.session.createdAt);

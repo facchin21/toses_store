@@ -396,6 +396,15 @@ describe("12. Upload de imágenes (admin)", () => {
   it("archivo enorme => 413", async () => {
     expect((await put(Buffer.alloc(3 * 1024 * 1024, 0xff))).status).toBe(413);
   });
+  it("bomba de descompresión (dimensiones enormes, bytes chicos) => 400", async () => {
+    // PNG sólido de 25.005.000 px: comprime a pocos KB (pasa el límite de 2 MB)
+    // pero supera el tope de píxeles (limitInputPixels) al decodificar => rechazado.
+    const bomb = await sharp({ create: { width: 5001, height: 5000, channels: 3, background: "#ffffff" } })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    expect(bomb.length).toBeLessThan(2 * 1024 * 1024);
+    expect((await put(bomb, "image/png")).status).toBe(400);
+  });
   it("PNG válido => re-encodeado a WebP y servido con nosniff", async () => {
     const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: "#ff0000" } }).png().toBuffer();
     const r = await put(png, "image/png");
@@ -436,5 +445,130 @@ describe("13. Headers", () => {
     for (const p of ["/.env", "/.git/config", "/swagger", "/graphql", "/debug"]) {
       expect((await request(app).get(p).set("X-Forwarded-For", nextIp())).status, p).toBe(404);
     }
+  });
+});
+
+describe("14. Concurrencia de checkout (informe FaradAI — Grupo A)", () => {
+  let cprods: { id: string }[];
+  beforeAll(async () => {
+    cprods = await db
+      .insert(schema.products)
+      .values([0, 1, 2].map((i) => ({ name: `Concurrencia ${i}`, description: "d", category: "hogar" as const, priceCents: 500_00, stock: 5 })))
+      .returning({ id: schema.products.id });
+  });
+
+  async function uidOf(email: string) {
+    const [r] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, email));
+    return r!.id;
+  }
+  async function pendingCount(userId: string) {
+    const rows = await db.select({ s: schema.orders.status }).from(schema.orders).where(eq(schema.orders.userId, userId));
+    return rows.filter((r) => r.s === "pending_payment").length;
+  }
+  async function stockOf(id: string) {
+    const [r] = await db.select({ stock: schema.products.stock }).from(schema.products).where(eq(schema.products.id, id));
+    return r!.stock;
+  }
+
+  it("N checkouts concurrentes del mismo usuario crean UNA sola orden (DoS de reserva bloqueado)", async () => {
+    const u = await newUser(app);
+    const prod = cprods[0]!;
+    await u.agent.put("/me/address").set(u.h()).send(ADDRESS).expect(200);
+    await u.agent.post("/me/cart/items").set(u.h()).send({ productId: prod.id, quantity: 1 }).expect(201);
+    const N = 8;
+    const results = await Promise.all(Array.from({ length: N }, () => u.agent.post("/me/checkout").set(u.h()).send({})));
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201).length).toBe(1);
+    expect(statuses.filter((s) => s === 409).length).toBe(N - 1);
+    expect(statuses.filter((s) => s >= 500).length).toBe(0);
+    expect(await pendingCount(await uidOf(u.email))).toBe(1);
+    expect(await stockOf(prod.id)).toBe(4);
+  });
+
+  it("segundo checkout secuencial con un pago pendiente abierto => 409", async () => {
+    const u = await newUser(app);
+    await u.agent.put("/me/address").set(u.h()).send(ADDRESS).expect(200);
+    await u.agent.post("/me/cart/items").set(u.h()).send({ productId: cprods[1]!.id, quantity: 1 }).expect(201);
+    await u.agent.post("/me/checkout").set(u.h()).send({}).expect(201);
+    await u.agent.post("/me/checkout").set(u.h()).send({}).expect(409);
+    expect(await pendingCount(await uidOf(u.email))).toBe(1);
+  });
+
+  it("mutaciones concurrentes del carrito se serializan (sin lost-updates, #11/#12)", async () => {
+    const u = await newUser(app);
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => u.agent.post("/me/cart/items").set(u.h()).send({ productId: cprods[2]!.id, quantity: 1 })),
+    );
+    expect(results.filter((r) => r.status >= 500).length).toBe(0);
+    const cart = await u.agent.get("/me/cart").set(u.h()).expect(200);
+    const line = (cart.body.lines as Array<{ productId: string; quantity: number }>).find((l) => l.productId === cprods[2]!.id);
+    expect(line?.quantity).toBe(5);
+  });
+});
+
+describe("15. Fixes del informe FaradAI (grupos B, C, D, E)", () => {
+  // --- B: TOCTOU de precio (cierra #4/#9) ---
+  it("B: el precio se congela BAJO LOCK; un cambio concurrente no deja colar el precio viejo", async () => {
+    const { pool } = await import("../src/db/client.js");
+    const P1 = 100_00;
+    const P2 = 990_00;
+    const [prod] = await db
+      .insert(schema.products)
+      .values({ name: "TOCTOU precio", description: "d", category: "hogar", priceCents: P1, stock: 5 })
+      .returning({ id: schema.products.id });
+    const u = await newUser(app);
+    await u.agent.put("/me/address").set(u.h()).send(ADDRESS).expect(200);
+    await u.agent.post("/me/cart/items").set(u.h()).send({ productId: prod!.id, quantity: 1 }).expect(201);
+
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("select * from products where id = $1 for update", [prod!.id]); // retiene el lock de fila
+      const checkoutP = u.agent.post("/me/checkout").set(u.h()).send({}); // queda bloqueado en el UPDATE de stock
+      await new Promise((r) => setTimeout(r, 500)); // deja que pase computeCart (lee P1) y se bloquee
+      await client.query("update products set price_cents = $1 where id = $2", [P2, prod!.id]); // admin sube el precio
+      await client.query("commit"); // libera el lock -> el checkout toma el precio nuevo
+      const res = await checkoutP;
+      expect(res.status).toBe(201);
+      const [oi] = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, res.body.orderId));
+      expect(oi!.unitPriceCents).toBe(P2); // precio bajo lock, NO el P1 que leyó computeCart
+    } finally {
+      client.release();
+    }
+  });
+
+  // --- C: rate-limit por IP en checkout (cierra #10/#14) ---
+  it("C: el checkout tiene límite por IP que no se evade creando cuentas nuevas", async () => {
+    const SHARED = "203.0.113.200";
+    const us = [await newUser(app), await newUser(app), await newUser(app)];
+    const fire = (u: TestUser) => u.agent.post("/me/checkout").set(u.h({ "X-Forwarded-For": SHARED })).send({});
+    const statuses: number[] = [];
+    for (let i = 0; i < 10; i++) statuses.push((await fire(us[0]!)).status); // cuenta A: 10 (tope por usuario)
+    for (let i = 0; i < 10; i++) statuses.push((await fire(us[1]!)).status); // cuenta B: 10 (per-IP llega a 20)
+    expect(statuses.filter((s) => s === 429).length).toBe(0); // nadie tripeó todavía
+    const last = (await fire(us[2]!)).status; // request 21 desde la MISMA IP con OTRA cuenta
+    expect(last).toBe(429); // 429 por IP (no se renueva creando cuentas)
+  });
+
+  // --- C: verificación de email para comprar (cierra #10/#14) ---
+  it("C: un usuario sin email verificado no puede hacer checkout => 403", async () => {
+    const u = await newUser(app, { unverified: true });
+    expect((await u.agent.post("/me/checkout").set(u.h()).send({})).status).toBe(403);
+  });
+
+  // --- D: separación admin/cliente (cierra #13) ---
+  it("D: una sesión de administración no puede hacer checkout", async () => {
+    const adm = await newUser(app, { admin: true });
+    expect((await adm.agent.post("/me/checkout").set(adm.h()).send({})).status).toBe(403);
+  });
+
+  // --- E: cupón, Unicode homoglyph y parameter-pollution (cierra #15) ---
+  it("E: código de cupón con homoglyph Unicode (cirílico) => 400", async () => {
+    const u = await newUser(app);
+    expect((await u.agent.post("/me/cart/coupon").set(u.h()).send({ code: "VАLIDO10" })).status).toBe(400);
+  });
+  it("E: código de cupón repetido como array (parameter pollution) => 400", async () => {
+    const u = await newUser(app);
+    expect((await u.agent.post("/me/cart/coupon").set(u.h()).send({ code: ["VALIDO10", "X"] })).status).toBe(400);
   });
 });

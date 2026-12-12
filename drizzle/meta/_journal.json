@@ -8,6 +8,13 @@
       "when": 1797083361691,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797101098756,
+      "tag": "0001_glorious_stranger",
+      "breakpoints": true
     }
   ]
 }

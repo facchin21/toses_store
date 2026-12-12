@@ -10,17 +10,20 @@ let userCounter = 0;
 
 export type TestUser = Awaited<ReturnType<typeof newUser>>;
 
-export async function newUser(app: Express, opts: { admin?: boolean } = {}) {
+export async function newUser(app: Express, opts: { admin?: boolean; unverified?: boolean } = {}) {
   const ip = nextIp();
   const agent = request.agent(app);
   const email = `user${Date.now()}${userCounter++}@test.local`;
   const password = "Correct-Horse-Battery-9";
   const su = await agent.post("/api/auth/sign-up/email").set({ Origin: ORIGIN, "X-Forwarded-For": ip }).send({ email, password, name: "Tester" });
   if (su.status !== 200) throw new Error(`sign-up ${su.status} ${JSON.stringify(su.body)}`);
-  if (opts.admin) {
+  {
     const { db } = await import("../src/db/client.js");
     const { user } = await import("../src/db/schema.js");
-    await db.update(user).set({ role: "admin" }).where(eq(user.email, email));
+    const patch: { role?: string; emailVerified?: boolean } = {};
+    if (opts.admin) patch.role = "admin";
+    if (!opts.unverified) patch.emailVerified = true; // por defecto los usuarios de test están verificados
+    if (Object.keys(patch).length) await db.update(user).set(patch).where(eq(user.email, email));
   }
   const si = await agent.post("/api/auth/sign-in/email").set({ Origin: ORIGIN, "X-Forwarded-For": ip }).send({ email, password });
   if (si.status !== 200) throw new Error(`sign-in ${si.status}`);

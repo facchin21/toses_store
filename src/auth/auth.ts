@@ -9,6 +9,7 @@ import { log } from "../lib/log.js";
 import { hit, peek } from "../middleware/rate-limit.js";
 import { hashPassword, MAX_PASSWORD, MIN_PASSWORD, verifyPassword } from "./password.js";
 import { isCommonPassword } from "./common-passwords.js";
+import { sendEmail, verificationEmail } from "../lib/mailer.js";
 
 // Bloqueo de login en dos niveles (los umbrales son públicos: el repo es abierto).
 // - email + IP: 5 fallos / 15 min. Frena la fuerza bruta desde un origen sin que
@@ -25,6 +26,8 @@ export const ALLOWED_AUTH_PATHS = new Set([
   "/sign-out",
   "/get-session",
   "/change-password",
+  "/verify-email", // GET con token del email (verificación)
+  "/send-verification-email", // POST: reenviar el email de verificación
 ]);
 
 const signUpBody = z
@@ -81,9 +84,21 @@ export const auth = betterAuth({
     maxPasswordLength: MAX_PASSWORD,
     // Sin auto sign-in: el registro responde igual exista o no el email (anti enumeración).
     autoSignIn: false,
+    // El bloqueo "verificado para comprar" lo aplica la app en el checkout
+    // (config.requireEmailVerification). No bloqueamos el sign-in para no romper
+    // a los usuarios ya existentes ni la navegación/carrito.
     requireEmailVerification: false,
     revokeSessionsOnPasswordReset: true,
     password: { hash: hashPassword, verify: verifyPassword },
+  },
+
+  emailVerification: {
+    sendOnSignUp: true, // manda el email al registrarse (aunque autoSignIn esté off)
+    autoSignInAfterVerification: false,
+    expiresIn: 60 * 60 * 24, // 24 h
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendEmail({ to: user.email, ...verificationEmail(user.name, url) });
+    },
   },
 
   user: {
@@ -112,6 +127,7 @@ export const auth = betterAuth({
       "/sign-in/email": { window: 15 * 60, max: 10 },
       "/sign-up/email": { window: 60 * 60, max: 5 },
       "/change-password": { window: 15 * 60, max: 5 },
+      "/send-verification-email": { window: 15 * 60, max: 5 }, // anti spam de reenvíos
     },
   },
 
@@ -146,8 +162,6 @@ export const auth = betterAuth({
     "/request-password-reset",
     "/reset-password",
     "/reset-password/:token",
-    "/send-verification-email",
-    "/verify-email",
     "/verify-password",
     "/list-sessions",
     "/revoke-session",

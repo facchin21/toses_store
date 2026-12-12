@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "orders_one_pending_per_user_uq" ON "orders" USING btree ("user_id") WHERE "orders"."status" = 'pending_payment';
