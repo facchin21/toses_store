@@ -10,8 +10,13 @@ import { hit, peek } from "../middleware/rate-limit.js";
 import { hashPassword, MAX_PASSWORD, MIN_PASSWORD, verifyPassword } from "./password.js";
 import { isCommonPassword } from "./common-passwords.js";
 
+// Bloqueo de login en dos niveles (los umbrales son públicos: el repo es abierto).
+// - email + IP: 5 fallos / 15 min. Frena la fuerza bruta desde un origen sin que
+//   un atacante pueda dejar afuera a la víctima (ella entra desde otra IP).
+// - solo email: 20 fallos / 15 min. Frena la fuerza bruta distribuida en muchas IPs.
 const LOGIN_FAIL_WINDOW_MS = 15 * 60_000;
-const LOGIN_FAIL_MAX = 5;
+const LOGIN_FAIL_MAX_PER_IP = 5;
+const LOGIN_FAIL_MAX_PER_EMAIL = 20;
 
 /** Endpoints de Better Auth que la app usa. Todo lo demás se bloquea (ver app.ts y disabledPaths). */
 export const ALLOWED_AUTH_PATHS = new Set([
@@ -46,8 +51,10 @@ const changePasswordBody = z
   })
   .strict();
 
-const emailKey = (email: string) => `login-fail:${email.trim().toLowerCase()}`;
 const reqIp = (headers?: Headers) => headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
+const normEmail = (email: string) => email.trim().toLowerCase();
+const emailKey = (email: string) => `login-fail:email:${normEmail(email)}`;
+const emailIpKey = (email: string, ip: string | undefined) => `login-fail:ip-email:${ip ?? "unknown"}:${normEmail(email)}`;
 
 function badInput(): never {
   throw new APIError("BAD_REQUEST", { message: "Datos inválidos" });
@@ -157,9 +164,13 @@ export const auth = betterAuth({
       if (ctx.path === "/sign-in/email") {
         const parsed = signInBody.safeParse(ctx.body);
         if (!parsed.success) badInput();
-        const fails = await peek(emailKey(parsed.data.email));
-        if (fails >= LOGIN_FAIL_MAX) {
-          log("warn", "auth.sign_in_locked", { ip: reqIp(ctx.headers) });
+        const ip = reqIp(ctx.headers);
+        const [byIp, byEmail] = await Promise.all([
+          peek(emailIpKey(parsed.data.email, ip)),
+          peek(emailKey(parsed.data.email)),
+        ]);
+        if (byIp >= LOGIN_FAIL_MAX_PER_IP || byEmail >= LOGIN_FAIL_MAX_PER_EMAIL) {
+          log("warn", "auth.sign_in_locked", { ip, scope: byIp >= LOGIN_FAIL_MAX_PER_IP ? "email_ip" : "email" });
           throw new APIError("TOO_MANY_REQUESTS", { message: "Demasiados intentos. Probá más tarde." });
         }
         return { context: { body: { ...parsed.data, email: parsed.data.email.trim().toLowerCase() } } };
@@ -183,7 +194,12 @@ export const auth = betterAuth({
           const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
           if (failed) {
             const status = (ctx.context.returned as APIError).status;
-            if (status !== "TOO_MANY_REQUESTS" && email) await hit(emailKey(email), LOGIN_FAIL_WINDOW_MS);
+            if (status !== "TOO_MANY_REQUESTS" && email) {
+              await Promise.all([
+                hit(emailIpKey(email, ip), LOGIN_FAIL_WINDOW_MS),
+                hit(emailKey(email), LOGIN_FAIL_WINDOW_MS),
+              ]);
+            }
             log("warn", "auth.sign_in_failed", { ip });
           } else {
             log("info", "auth.sign_in_ok", { ip, userId: ctx.context.newSession?.user.id });

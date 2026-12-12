@@ -1,6 +1,7 @@
 // Seed: 12 productos, 1 admin (credenciales por variables de entorno) y 2 cupones
-// (uno válido, uno vencido). Idempotente. Correr desde tu máquina: npm run db:seed
+// (uno válido, uno vencido) con códigos que no están en el repo. Idempotente. Correr desde tu máquina: npm run db:seed
 import "../src/load-env.js";
+import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { eq, sql } from "drizzle-orm";
 
@@ -46,12 +47,27 @@ if (n === 0) {
 }
 
 // --- Cupones
-const now = Date.now();
-await db
-  .insert(coupons)
-  .values([
+// Los códigos NO están en el repo (es público): se toman de SEED_COUPON_CODE o se
+// generan al azar y se muestran solo en esta consola. Solo se crean si no hay cupones.
+const RANDOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I
+function randomCode(prefix: string): string {
+  const bytes = randomBytes(10);
+  let out = "";
+  for (const b of bytes) out += RANDOM_ALPHABET[b % RANDOM_ALPHABET.length];
+  return `${prefix}-${out}`; // 10 símbolos de 32 => 50 bits: no se adivina por fuerza bruta
+}
+const envCode = process.env.SEED_COUPON_CODE?.trim().toUpperCase();
+if (envCode && !/^[A-Z0-9_-]{8,32}$/.test(envCode)) {
+  throw new Error("SEED_COUPON_CODE: 8 a 32 caracteres A-Z 0-9 _ -");
+}
+const [{ c } = { c: 0 }] = await db.select({ c: sql<number>`count(*)::int` }).from(coupons);
+if (c === 0) {
+  const validCode = envCode ?? randomCode("BIEN");
+  const expiredCode = randomCode("VENC");
+  const now = Date.now();
+  await db.insert(coupons).values([
     {
-      code: "BIENVENIDA10",
+      code: validCode,
       type: "percent",
       value: 10,
       active: true,
@@ -62,7 +78,7 @@ await db
       minSubtotalCents: 10_000_00,
     },
     {
-      code: "VERANO2024",
+      code: expiredCode,
       type: "fixed",
       value: 5_000_00,
       active: true,
@@ -72,9 +88,13 @@ await db
       maxUsesPerUser: 1,
       minSubtotalCents: 0,
     },
-  ])
-  .onConflictDoNothing();
-console.log("Cupones: BIENVENIDA10 (válido, 10%, mín. $10.000) y VERANO2024 (vencido).");
+  ]);
+  console.log(`Cupón válido (10%, mín. $10.000): ${validCode}`);
+  console.log(`Cupón vencido (para probar el rechazo): ${expiredCode}`);
+  console.log("Guardalos en un lugar privado: no se vuelven a mostrar.");
+} else {
+  console.log(`Ya hay ${c} cupones: no se crean nuevos.`);
+}
 
 // --- Admin: se registra como cualquier usuario y luego se promueve por DB.
 let [admin] = await db.select({ id: user.id }).from(user).where(eq(user.email, adminEmail));

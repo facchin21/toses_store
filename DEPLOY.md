@@ -40,7 +40,7 @@ APP_DB_ROLE=app_user
 APP_DB_PASSWORD=<openssl rand -base64 32 | tr -d '/+='>
 # DATABASE_URL la armás en el paso 3 de abajo; para el seed ya hace falta:
 DATABASE_URL=postgresql://app_user:<APP_DB_PASSWORD>@ep-...-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
-ADMIN_EMAIL=<email del admin>
+ADMIN_EMAIL=<email del admin, que no sea obvio (nada de admin@...)>
 ADMIN_PASSWORD=<>= 12 caracteres, no reutilizada>
 BETTER_AUTH_SECRET=<el mismo que vas a poner en Vercel>
 BETTER_AUTH_URL=https://<tu-proyecto>.vercel.app
@@ -55,8 +55,12 @@ Después:
 npm ci
 npm run db:migrate   # 1) crea las tablas (rol dueño)
 npm run db:roles     # 2) crea app_user: solo SELECT/INSERT/UPDATE/DELETE, sin DDL; audit_log append-only
-npm run db:seed      # 3) 12 productos, cupones BIENVENIDA10 (válido) y VERANO2024 (vencido), y el admin
+npm run db:seed      # 3) 12 productos, 2 cupones con códigos aleatorios (se imprimen UNA vez) y el admin
 ```
+
+> 🔑 **Cupones**: el repo es público, así que los códigos no están en el código. El seed los genera al azar (`BIEN-XXXXXXXXXX`, 50 bits) y los imprime una sola vez: guardalos. Si querés elegir el válido, definí `SEED_COUPON_CODE` (8 a 32 caracteres `A-Z 0-9 _ -`) antes del seed. Solo se crean si la tabla `coupons` está vacía.
+>
+> 👤 **Admin**: usá un email que no se pueda adivinar. El bloqueo de login es público (está en el código), aunque está diseñado para que un atacante no pueda dejarte afuera (ver README).
 
 > ⚠️ **No crees `app_user` desde la Console de Neon.** Los roles creados por la Console o la API quedan como miembros de `neon_superuser` (pueden crear bases, roles, etc.). `npm run db:roles` lo crea por SQL con `NOSUPERUSER NOCREATEDB NOCREATEROLE`.
 >
@@ -109,7 +113,7 @@ Cargalas en el entorno **Production** y marcalas como **Sensitive**.
 | `MP_ACCESS_TOKEN` | Access Token **de prueba** | Solo backend. |
 | `MP_WEBHOOK_SECRET` | Clave secreta del webhook (paso 4) | Para validar `x-signature`. |
 
-**No** van en Vercel: `DATABASE_URL_MIGRATIONS`, `APP_DB_ROLE`, `APP_DB_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Solo se usan desde tu máquina; si estuvieran en Vercel, el runtime tendría credenciales con permisos de DDL que no necesita.
+**No** van en Vercel: `DATABASE_URL_MIGRATIONS`, `APP_DB_ROLE`, `APP_DB_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SEED_COUPON_CODE`. Solo se usan desde tu máquina; si estuvieran en Vercel, el runtime tendría credenciales con permisos de DDL que no necesita.
 
 > ⚠️ **No instales la integración "Neon" del Marketplace de Vercel** (o si ya está, sacala del proyecto): inyecta automáticamente `DATABASE_URL` con el rol **dueño** y pisaría la tuya. También crea branches por cada preview.
 
@@ -157,7 +161,7 @@ Y en el navegador, en este orden:
 3. Detalle de producto.
 4. Perfil: cargar la dirección de envío.
 5. Carrito: agregar, cambiar cantidad, quitar.
-6. Cupón `BIENVENIDA10` (requiere subtotal ≥ $10.000); `VERANO2024` es rechazado.
+6. El cupón válido que imprimió el seed (requiere subtotal ≥ $10.000) aplica 10%; el vencido es rechazado con el mismo mensaje que uno inexistente.
 7. Checkout → pagar en el sandbox con la cuenta compradora de prueba → volver → "¡Pago confirmado!".
 8. Mis pedidos: aparece como **Pagado**, con la dirección copiada.
 9. Reseña con `<img src=x onerror=alert(1)>`: se ve literal.
@@ -179,3 +183,4 @@ Y en <https://securityheaders.com> con tu URL debería dar **A** o mejor.
 | `DATABASE_URL_MIGRATIONS` (owner, directo) | ✓ | ✗ |
 | `APP_DB_ROLE` / `APP_DB_PASSWORD` | ✓ | ✗ |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ | ✗ |
+| `SEED_COUPON_CODE` (opcional) | ✓ | ✗ |

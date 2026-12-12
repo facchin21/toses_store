@@ -345,15 +345,32 @@ describe("10. Sesión (Better Auth)", () => {
 });
 
 describe("11. Fuerza bruta de login", () => {
-  it("6.º intento fallido en 15 min => 429 (por email, aunque cambie la IP)", async () => {
+  const tryLogin = (email: string, password: string, ip: string) =>
+    request(app).post("/api/auth/sign-in/email").set({ Origin: ORIGIN, "X-Forwarded-For": ip }).send({ email, password });
+
+  it("6.º intento fallido desde la misma IP en 15 min => 429", async () => {
     const u = await newUser(app);
+    const ip = nextIp();
     const statuses: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      const r = await request(app).post("/api/auth/sign-in/email").set({ Origin: ORIGIN, "X-Forwarded-For": nextIp() }).send({ email: u.email, password: "wrong-password-123" });
-      statuses.push(r.status);
-    }
+    for (let i = 0; i < 6; i++) statuses.push((await tryLogin(u.email, "wrong-password-123", ip)).status);
     expect(statuses.slice(0, 5).every((s) => s === 401)).toBe(true);
     expect(statuses[5]).toBe(429);
+  });
+  it("un atacante no puede dejar afuera a la víctima (anti lockout DoS)", async () => {
+    const victim = await newUser(app);
+    const attackerIp = nextIp();
+    for (let i = 0; i < 6; i++) await tryLogin(victim.email, "wrong-password-123", attackerIp);
+    expect((await tryLogin(victim.email, "wrong-password-123", attackerIp)).status).toBe(429);
+    expect((await tryLogin(victim.email, victim.password, victim.ip)).status).toBe(200);
+  });
+  it("fuerza bruta distribuida: 21.º fallo por email (cualquier IP) => 429", async () => {
+    const u = await newUser(app);
+    const statuses: number[] = [];
+    for (let i = 0; i < 21; i++) statuses.push((await tryLogin(u.email, "wrong-password-123", nextIp())).status);
+    expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true);
+    expect(statuses[20]).toBe(429);
+    // Bloqueado incluso con la contraseña correcta hasta que venza la ventana.
+    expect((await tryLogin(u.email, u.password, nextIp())).status).toBe(429);
   });
   it("email inexistente y contraseña incorrecta => misma respuesta", async () => {
     const ip = nextIp();

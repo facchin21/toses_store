@@ -53,7 +53,7 @@ En local, `DATABASE_URL` apunta a `app_user@localhost:55432` y `DATABASE_URL_MIG
 | 8 Cupones | inválido y vencido dan el mismo error; total nunca negativo; fuerza bruta → 429 |
 | 9 Pagos | webhook sin firma, con firma inválida o con `ts` viejo → 401; `data.id` raro → 400; MP no aprobado / monto distinto / otra `external_reference` → sigue pendiente; aprobado → `paid`; repetido → idempotente |
 | 10 Sesión | cookie `HttpOnly`+`SameSite=Lax` con prefijo propio; token nuevo en cada login; cookie vieja tras logout → 401; cambio de contraseña revoca otras sesiones |
-| 11 Brute force | 6.º intento fallido por email → 429 (aunque cambie la IP); misma respuesta si el email no existe |
+| 11 Brute force | 6.º fallo por email+IP → 429; un atacante no puede bloquear a la víctima desde otra IP; 21.º fallo por email desde IPs distintas → 429; misma respuesta si el email no existe |
 | 12 Upload | `.php` renombrado, SVG con script → 400; 3 MB → 413; PNG válido → WebP con `nosniff`; CRUD admin auditado |
 | 13 Headers | CSP sin `unsafe-*`, HSTS, `nosniff`, `frame-ancestors 'none'`, sin `X-Powered-By`; errores sin stack; `/.env`, `/.git`, `/swagger` → 404 |
 
@@ -69,6 +69,14 @@ En local, `DATABASE_URL` apunta a `app_user@localhost:55432` y `DATABASE_URL_MIG
 - **Logs** JSON sin secretos, con sanitización de `\r\n`; `audit_log` para toda acción de admin.
 - **Rate limit** en Postgres (compartido entre instancias serverless), fail closed.
 
+## El repo es público: qué se asumió
+
+- Ninguna defensa depende de que el código sea secreto: sin `BETTER_AUTH_SECRET`, `MP_WEBHOOK_SECRET` y las credenciales (solo en variables de entorno) no se pueden falsificar sesiones, tokens CSRF ni webhooks.
+- Los códigos de cupón no están en el repo: el seed los genera al azar (o usa `SEED_COUPON_CODE`).
+- Los umbrales de rate limit son visibles, así que el bloqueo de login está pensado para que no se pueda usar para dejar afuera a un usuario.
+- Las credenciales de `vitest.config.ts` y `ownerpass` son solo para tests y Docker local.
+- En GitHub: activá *Secret scanning*, *Push protection*, *Dependabot alerts* y protegé `main`. Si alguna vez se commitea un secreto, rotalo (queda en el historial).
+
 ## Diferencias con el prompt (verificadas contra las versiones instaladas)
 
 | Tema | Qué cambió y por qué |
@@ -76,7 +84,7 @@ En local, `DATABASE_URL` apunta a `app_user@localhost:55432` y `DATABASE_URL_MIG
 | Cookie `__Host-` | Better Auth 1.7.30 no lo soporta: en producción usa `__Secure-` + prefijo propio (`tsx`). |
 | Origin check de Better Auth | Se saltea si el request **no trae cookies**, lo que deja abierto un *login CSRF*. Agregamos nuestro chequeo de `Origin`/Fetch Metadata a todo POST de `/api/auth/*` (hay test). |
 | Endpoints de Better Auth | Allowlist en Express (`sign-up/email`, `sign-in/email`, `sign-out`, `get-session`, `change-password`) + `disabledPaths` para el resto. |
-| Rate limit de login | Por **email**: 5 fallos / 15 min → 429. Por **IP**: 10 / 15 min (no 5), para que una sala detrás de un mismo NAT no se bloquee entera. |
+| Rate limit de login | **Email + IP**: 5 fallos / 15 min → 429. **Solo email**: 20 fallos / 15 min (fuerza bruta distribuida). **Solo IP**: 10 requests / 15 min (Better Auth). Un bloqueo solo por email permitiría que un atacante dejara afuera al admin o al mentor con 5 intentos; así, la víctima sigue entrando desde su IP salvo un ataque distribuido grande. |
 | Registro | `autoSignIn: false`: el registro responde igual exista o no el email (anti enumeración); el frontend hace login después. |
 | argon2 | `@node-rs/argon2` (binarios N-API precompilados, sin node-gyp, más confiable en serverless) con argon2id m=19 MiB, t=2. |
 | `notification_url` | La Orders API no la acepta por order: el webhook se configura en el panel de MP. |
