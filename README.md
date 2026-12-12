@@ -95,6 +95,7 @@ En local, `DATABASE_URL` apunta a `app_user@localhost:55432` y `DATABASE_URL_MIG
 | URL de retorno | Página estática que ignora los query params. Para no esperar al webhook, llama a `POST /me/orders/:id/refresh-payment` (CSRF), que consulta a MP con las mismas verificaciones. |
 | CSP con nonce | No hace falta: no hay ningún script inline, así que `script-src 'self'` es más estricta. |
 | Imágenes | El filesystem de Vercel es efímero: se guardan en Postgres (`bytea`). |
+| helmet | Reemplazado por headers explícitos en `src/middleware/security-headers.ts`: el builder de Vercel resuelve los tipos de helmet como CJS y el typecheck fallaba. Mismos headers, una dependencia menos. |
 | Upload | Body crudo (`express.raw`) en vez de multipart: una dependencia menos (sin multer). |
 | `npm audit` | 0 altas o críticas. Quedan 4 moderadas, todas una misma cadena: `drizzle-kit` → `@esbuild-kit` → `esbuild` ≤ 0.24 (GHSA-67mh-4wv8-2f99, afecta al *dev server* de esbuild). `drizzle-kit` entra como peer opcional de `better-auth`, pero la app nunca lo importa ni levanta ese servidor, así que no es alcanzable en runtime. El "fix" que propone npm baja `drizzle-kit` a 0.18 (rompe migraciones). |
 | `statement_timeout` | No se pasa como parámetro de conexión (el pooler de Neon lo rechaza); se usa `query_timeout` del cliente. |
