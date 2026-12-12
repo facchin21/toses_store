@@ -184,3 +184,30 @@ Y en <https://securityheaders.com> con tu URL debería dar **A** o mejor.
 | `APP_DB_ROLE` / `APP_DB_PASSWORD` | ✓ | ✗ |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ | ✗ |
 | `SEED_COUPON_CODE` (opcional) | ✓ | ✗ |
+
+---
+
+## Catálogo: Barbijos, Jarabes y Productos bucales
+
+`npm run db:seed:catalog` carga 19 productos en tres categorías nuevas:
+
+| Categoría (`products.category`) | Productos |
+|---|---|
+| `barbijos` | quirúrgico tricapa x 50, N95, KN95 x 10, tricapa infantil x 50, de tela reutilizable |
+| `jarabes` | expectorante, antitusivo, infantil, con miel y propóleo, nocturno |
+| `productos bucales` | enjuagues (menta, antiséptico), pastillas para la garganta, spray bucal, pastas dentales (flúor, blanqueadora), cepillos (suave, infantil), hilo dental |
+
+> ⚠️ Los **precios y el stock son valores de ejemplo**. Ajustalos en `scripts/seed-catalog.ts` antes de correrlo, o después desde el admin.
+
+**Cómo correrlo** (desde la carpeta del proyecto, con `npm ci` hecho):
+
+1. En `.env`, poné en `DATABASE_URL_MIGRATIONS` el connection string **directo** (sin `-pooler`) del rol dueño de la branch de Neon donde querés cargarlo (por ejemplo la branch `dev`). Si no está definida, el script usa `DATABASE_URL`.
+2. Ejecutá:
+
+   ```bash
+   npm run db:seed:catalog
+   ```
+
+3. El script imprime cuántos productos creó y cuántos ya existían.
+
+Es **idempotente**: cada producto se identifica por su nombre y, si ya existe, no se modifica (no pisa precios, stock ni cambios del admin). Se puede correr varias veces. No borra los productos del seed original ni crea imágenes (la tienda muestra el placeholder). Las categorías nuevas ya están habilitadas en el filtro del catálogo y en el admin.
