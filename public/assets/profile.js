@@ -40,8 +40,12 @@
   });
 
   app.replaceChildren(
-    el("h1", { text: "Mi perfil" }),
-    el("p", {}, el("strong", { text: user.name }), " · ", user.email),
-    el("div", { class: "two-col" }, addrForm, pwForm),
+    el("div", { class: "page" },
+      el("p", { class: "etiqueta", text: "Cuenta" }),
+      el("h1", { text: "Mi perfil" }),
+      el("p", {}, el("strong", { text: user.name }), " · ", user.email),
+      el("div", { class: "two-col" }, addrForm, pwForm),
+    ),
   );
+  reveal(document);
 })();

@@ -3,11 +3,11 @@
   const user = await renderHeader();
   const app = document.getElementById("app");
   const id = qs("id");
-  if (!isUuid(id)) { app.replaceChildren(el("h1", { text: "Producto no encontrado" })); return; }
+  if (!isUuid(id)) { notFound(app); return; }
 
   let p;
   try { p = await Store.get("/products/" + id); }
-  catch { app.replaceChildren(el("h1", { text: "Producto no encontrado" })); return; }
+  catch { notFound(app); return; }
   document.title = p.name + " · Toses Store";
 
   const qty = el("input", { type: "number", min: 1, max: Math.min(99, Math.max(1, p.stock)), value: 1, step: 1, "aria-label": "Cantidad" });
@@ -20,20 +20,24 @@
     } catch (e) { flash(app, e.message); }
   });
 
-  const detail = el("section", { class: "product" },
-    el("img", { src: imgUrl(p.imageId), alt: p.name }),
+  const detail = el("section", { class: "product aparece" },
+    el("div", { class: "product-stage" }, el("img", { src: imgUrl(p.imageId), alt: p.name })),
     el("div", {},
-      el("span", { class: "tag", text: p.category }),
+      catTag(p.category),
       el("h1", { text: p.name }),
       el("p", { class: "price big", text: money(p.priceCents) }),
       el("p", { text: p.description }),
-      el("p", { class: "muted", text: p.stock > 0 ? "Stock: " + p.stock : "Sin stock" }),
+      el("p", {}, el("span", { class: "stock-pill" + (p.stock > 0 ? "" : " out"), text: p.stock > 0 ? "En stock · " + p.stock : "Sin stock" })),
       el("div", { class: "row" }, qty, addBtn),
+      el("p", { class: "product-note", text: "La venta de medicamentos de venta libre está sujeta a farmacia habilitada." }),
     ),
   );
 
-  const reviewsBox = el("section", { class: "reviews" }, el("h2", { text: "Reseñas" }));
+  const reviewsBox = el("section", { class: "reviews aparece" },
+    el("p", { class: "etiqueta", text: "Reseñas" }),
+    el("h2", { text: "Qué dicen quienes lo usaron" }));
   app.replaceChildren(detail, reviewsBox);
+  reveal(document);
 
   let mine = [];
   if (user) { try { mine = (await Store.get("/me/reviews")).items; } catch {} }
@@ -81,3 +85,12 @@
   reviewsBox.append(list);
   loadReviews();
 })();
+
+function notFound(app) {
+  app.replaceChildren(el("div", { class: "page empty" },
+    el("p", { class: "etiqueta", text: "Catálogo" }),
+    el("h1", { text: "Producto no encontrado" }),
+    el("a", { class: "btn", href: "/", text: "Volver al catálogo" }),
+  ));
+  reveal(document);
+}

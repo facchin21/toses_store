@@ -6,11 +6,15 @@
   if (!requireLogin(user)) return;
   const app = document.getElementById("app");
   const id = qs("order");
-  if (!isUuid(id)) { app.replaceChildren(el("h1", { text: "Pedido no encontrado" })); return; }
+  if (!isUuid(id)) { app.replaceChildren(el("div", { class: "page empty" }, el("h1", { text: "Pedido no encontrado" }))); reveal(document); return; }
 
-  const msg = el("p", { text: "Estamos confirmando tu pago con Mercado Pago…" });
-  app.replaceChildren(el("h1", { text: "Gracias por tu compra" }), msg,
-    el("p", {}, el("a", { href: "/order.html?id=" + id, text: "Ver el pedido" })));
+  const msg = el("p", { class: "lead", text: "Estamos confirmando tu pago con Mercado Pago…" });
+  app.replaceChildren(el("section", { class: "page estado-pago" },
+    el("p", { class: "etiqueta", text: "Pago" }),
+    el("h1", { text: "Gracias por tu compra" }),
+    msg,
+    el("p", {}, el("a", { class: "btn", href: "/order.html?id=" + id, text: "Ver el pedido" }))));
+  reveal(document);
 
   for (let attempt = 0; attempt < 8; attempt++) {
     let status;
