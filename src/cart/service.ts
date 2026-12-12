@@ -1,7 +1,38 @@
 import { and, eq } from "drizzle-orm";
-import type { DB, Tx } from "../db/client.js";
+import { db, type DB, type Tx } from "../db/client.js";
 import { cartItems, carts, coupons, products } from "../db/schema.js";
+import { lockUser } from "../lib/user-lock.js";
 import { evaluateCoupon } from "../coupons/service.js";
+
+/** Lock asesor + fila del carrito. Mismo orden en checkout y en las mutaciones. */
+export async function lockCart(tx: Tx, userId: string) {
+  await lockUser(tx, userId);
+  const cart = await getOrCreateCart(tx, userId);
+  await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cart.id)).for("update");
+  return cart;
+}
+
+/**
+ * Si crear la preferencia de MP falla, el pedido se cancela y el carrito
+ * tiene que volver. No pisa un carrito que el usuario ya haya vuelto a armar.
+ */
+export async function restoreCartIfEmpty(
+  userId: string,
+  lines: { productId: string; quantity: number }[],
+  couponId: string | null,
+) {
+  if (lines.length === 0) return;
+  await db.transaction(async (tx) => {
+    const cart = await lockCart(tx, userId);
+    const existing = await tx
+      .select({ productId: cartItems.productId })
+      .from(cartItems)
+      .where(eq(cartItems.cartId, cart.id));
+    if (existing.length > 0) return;
+    await tx.insert(cartItems).values(lines.map((l) => ({ cartId: cart.id, productId: l.productId, quantity: l.quantity })));
+    if (couponId) await tx.update(carts).set({ couponId, updatedAt: new Date() }).where(eq(carts.id, cart.id));
+  });
+}
 
 export async function getOrCreateCart(q: DB | Tx, userId: string) {
   await q.insert(carts).values({ userId }).onConflictDoNothing();

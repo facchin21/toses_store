@@ -68,7 +68,7 @@ export async function verifyAndApplyMpOrder(mpOrderId: string): Promise<VerifyOu
       .set({ status: "paid", paidAt: new Date(), mpPaymentId: paymentId, updatedAt: new Date() })
       .where(and(eq(orders.id, ours.id), eq(orders.status, "pending_payment")));
     // El cupón ya se consumió (reservó) al crear la orden. Se vacía el carrito.
-    const [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.userId, ours.userId));
+    const [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.userId, ours.userId)).for("update");
     if (cart) {
       await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
       await tx.update(carts).set({ couponId: null, updatedAt: sql`now()` }).where(eq(carts.id, cart.id));

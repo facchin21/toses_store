@@ -224,6 +224,8 @@ export const orders = pgTable(
     check("orders_currency_chk", sql`${t.currency} = 'ARS'`),
     index("orders_user_idx").on(t.userId, t.createdAt),
     index("orders_status_idx").on(t.status, t.createdAt),
+    // Un solo pedido sin pagar por usuario: cierra el burst que reservaba N veces el mismo carrito.
+    uniqueIndex("orders_one_pending_per_user_uq").on(t.userId).where(sql`${t.status} = 'pending_payment'`),
   ],
 );
 
