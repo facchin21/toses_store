@@ -32,9 +32,11 @@ function isPendingOrderConflict(err: unknown): boolean {
   return false;
 }
 
-route(checkoutRouter, "post", "/me/checkout", "auth", limiters.checkout, async (req, res) => {
+route(checkoutRouter, "post", "/me/checkout", "auth", limiters.checkoutIp, limiters.checkout, async (req, res) => {
   validate(checkoutBody, req.body ?? {});
   const userId = req.user!.id;
+  // Una sesión admin no compra: si no, la misma credencial cambia el precio y se autoaprueba el pedido.
+  if (req.user!.role === "admin") throw new HttpError(403, "Las cuentas de administración no pueden comprar");
   await expireStaleOrders();
 
   const address = await getAddress(userId);
