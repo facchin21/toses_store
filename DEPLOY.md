@@ -77,6 +77,18 @@ Repetí 1.3 contra la branch `dev` (con su propio connection string) si querés 
 
 ## 2. Mercado Pago (credenciales de PRUEBA)
 
+La tienda ya integra **Checkout Pro con redirección** y la **Orders API** (`POST /v1/orders` desde el backend). No uses Checkout API ni Bricks: el formulario de tarjeta quedaría en este origen y chocaría con la CSP `script-src 'self'`.
+
+### 2.0 Crear la aplicación con el MCP (recomendado)
+
+El servidor está declarado en [`.cursor/mcp.json`](.cursor/mcp.json) (`https://mcp.mercadopago.com/mcp`). `create_application` solo funciona con OAuth de tu cuenta: sin esa sesión el servidor responde 401.
+
+1. En Cursor: **Settings → Tools & MCPs** → **mercadopago-mcp-server** → **Connect**.
+2. En Mercado Pago, país **Argentina**, y autorizá el acceso.
+3. Pedile al agente que cree la aplicación **Toses Store** (`online_payments` + `checkout_pro`), que copie el **Access Token de prueba** a tu `.env` local (nunca al repo) y que configure el webhook del tópico **Order** cuando ya exista la URL pública.
+
+El alta manual de abajo queda como alternativa si no podés conectar el MCP.
+
 1. Entrá a <https://www.mercadopago.com.ar/developers/panel/app> con tu cuenta **real** de MP → **Crear aplicación**.
    - Tipo de pago: **Pagos online** → **Checkout Pro**. Si te pregunta la API, elegí **Orders**.
 2. En la aplicación → **Credenciales de prueba** → copiá el **Access Token** → va a `MP_ACCESS_TOKEN`.
