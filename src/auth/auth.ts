@@ -103,7 +103,8 @@ export const auth = betterAuth({
     customRules: {
       // Por IP. El límite por email (5 fallos / 15 min) está en los hooks.
       "/sign-in/email": { window: 15 * 60, max: 10 },
-      "/sign-up/email": { window: 60 * 60, max: 5 },
+      // 3 / hora / IP. Con 5, ciclar cuentas devolvía el cupo de checkout (hallazgos #10 y #14).
+      "/sign-up/email": { window: 60 * 60, max: 3 },
       "/change-password": { window: 15 * 60, max: 5 },
     },
   },

@@ -10,8 +10,8 @@ let userCounter = 0;
 
 export type TestUser = Awaited<ReturnType<typeof newUser>>;
 
-export async function newUser(app: Express, opts: { admin?: boolean } = {}) {
-  const ip = nextIp();
+export async function newUser(app: Express, opts: { admin?: boolean; ip?: string } = {}) {
+  const ip = opts.ip ?? nextIp();
   const agent = request.agent(app);
   const email = `user${Date.now()}${userCounter++}@test.local`;
   const password = "Correct-Horse-Battery-9";

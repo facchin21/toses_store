@@ -76,6 +76,8 @@ export const limiters = {
   coupon: make("coupon", 15 * MIN, 10, "user"),
   review: make("review", 60 * MIN, 5, "user"),
   webhook: make("webhook", MIN, 60),
+  // Por cuenta y, además, por IP: una cuenta nueva no renueva el cupo de checkout.
   checkout: make("checkout", 15 * MIN, 10, "user"),
+  checkoutIp: make("checkout-ip", 15 * MIN, 10, "ip"),
   admin: make("admin", 15 * MIN, 300, "user"),
 };
