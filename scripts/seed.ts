@@ -2,7 +2,11 @@
 // (uno válido, uno vencido) con códigos que no están en el repo. Idempotente. Correr desde tu máquina: npm run db:seed
 import "../src/load-env.js";
 import { randomBytes } from "node:crypto";
-import sharp from "sharp";
+import sharpImport from "sharp";
+
+const sharp = sharpImport as unknown as (input: {
+  create: { width: number; height: number; channels: 3; background: string };
+}) => { webp(options: { quality: number }): { toBuffer(): Promise<Buffer> } };
 import { eq, sql } from "drizzle-orm";
 
 const { db, pool } = await import("../src/db/client.js");

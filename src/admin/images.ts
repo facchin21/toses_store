@@ -1,5 +1,19 @@
-import sharp from "sharp";
+import sharpImport from "sharp";
 import { HttpError } from "../lib/errors.js";
+
+interface SharpPipeline {
+  metadata(): Promise<{ format?: string }>;
+  rotate(): SharpPipeline;
+  resize(width: number, height: number, options: { fit: "inside"; withoutEnlargement: true }): SharpPipeline;
+  webp(options: { quality: number }): SharpPipeline;
+  toBuffer(): Promise<Buffer>;
+}
+
+// Misma razón que helmet: el typecheck de Vercel no ve el default como callable.
+const sharp = sharpImport as unknown as (
+  input: Buffer,
+  options: { limitInputPixels: number; failOn: "error"; animated: false },
+) => SharpPipeline;
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
